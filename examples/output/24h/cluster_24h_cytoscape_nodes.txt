@@ -1,0 +1,17 @@
+GO	Description	Cluster	Count_all	Adjusted P-value	neg_log10p
+GO:0016036	cellular response to phosphate starvation	2	6	0.006442522854291056	2.1909440321523173
+GO:0046898	response to cycloheximide	1	3	0.01963668018054079	1.7069319331040762
+GO:0031668	obsolete cellular response to extracellular stimulus	2	7	0.04709129934761185	1.3270593262972918
+GO:0014070	obsolete response to organic cyclic compound	1	9	0.04709129934761185	1.3270593262972918
+GO:0009991	obsolete response to extracellular stimulus	2	8	0.04709129934761185	1.3270593262972918
+GO:0042221	response to chemical	1	29	0.04875202675576847	1.312007324774679
+GO:0055062	phosphate ion homeostasis	0	3	0.05437466475937083	1.2646034076208312
+GO:0080040	positive regulation of cellular response to phosphate starvation	0	1	1.0	-0.0
+GO:0030643	intracellular phosphate ion homeostasis	0	1	1.0	-0.0
+GO:0046434	organophosphate catabolic process	0	2	1.0	-0.0
+GO:0006796	phosphate-containing compound metabolic process	0	13	1.0	-0.0
+GO:0006817	phosphate ion transport	2	1	1.0	-0.0
+GO:0019637	organophosphate metabolic process	0	3	1.0	-0.0
+GO:0009409	response to cold	1	2	1.0	-0.0
+GO:0006753	nucleoside phosphate metabolic process	0	1	1.0	-0.0
+GO:0090407	organophosphate biosynthetic process	0	1	1.0	-0.0

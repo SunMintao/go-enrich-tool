@@ -23,10 +23,15 @@ import hdbscan
 from pyvis.network import Network
 from wordcloud import WordCloud
 import warnings
+import logging
 import re
 from collections import Counter
 import os
 import itertools
+
+from .similarity_pipeline import run_similarity_pipeline
+
+LOGGER = logging.getLogger("go_enrich.core")
 
 plt.rcParams['font.family'] = 'Arial'
 warnings.filterwarnings('ignore')
@@ -48,11 +53,28 @@ class GOTermClusteringAnalyzer:
         self.silhouette_avg = None
         self.parameters = {}
         self.merged_terms_info = []
+        self.pipeline_result = None   # full run_similarity_pipeline output (Stage B)
 
     # ---------- 1. Data loading and preprocessing ----------
     def load_data(self):
         print(f"Loading data: {self.file_path}")
         self.df = pd.read_excel(self.file_path, sheet_name=self.sheet_name)
+
+        # Step 0: backfill Source / Context_Prior / Context_Tag when missing
+        # (compatibility with older files, warn once)
+        added_cols = []
+        if 'Source' not in self.df.columns:
+            self.df['Source'] = 'statistical'
+            added_cols.append('Source')
+        if 'Context_Prior' not in self.df.columns:
+            self.df['Context_Prior'] = 0.0
+            added_cols.append('Context_Prior')
+        if 'Context_Tag' not in self.df.columns:
+            self.df['Context_Tag'] = ''
+            added_cols.append('Context_Tag')
+        if added_cols:
+            LOGGER.warning("Input file is missing columns %s; backfilled with "
+                           "statistical / 0.0 / empty strings", added_cols)
 
         def parse_genes(gene_string):
             if pd.isna(gene_string) or gene_string == '':
@@ -105,6 +127,14 @@ class GOTermClusteringAnalyzer:
             if len(keep_idx) < 3:
                 keep_idx = self.df.nsmallest(keep_top_n, 'P-value').index
                 print(f"Not enough significant terms, taking top {keep_top_n} by P-value")
+        # D1 decision: context_forced / both are fully exempt from statistical
+        # filtering and min_genes, always kept
+        source_mask = self.df['Source'].isin(['context_forced', 'both'])
+        n_context = int(source_mask.sum())
+        if n_context:
+            keep_idx = keep_idx.union(self.df.index[source_mask])
+            LOGGER.info("Context terms exempt from statistical filtering "
+                        "(context_forced/both): %d", n_context)
         self.df = self.df.loc[keep_idx].reset_index(drop=True)
         print(f"Retained {len(self.df)} terms after filtering")
         self.parameters['filter'] = {
@@ -113,7 +143,8 @@ class GOTermClusteringAnalyzer:
             'logp_median_ratio': logp_median_ratio,
             'keep_top_n': keep_top_n,
             'final_count': len(self.df),
-            'p_value_type': p_value_type
+            'p_value_type': p_value_type,
+            'context_kept': n_context,
         }
         return self
 
@@ -151,53 +182,55 @@ class GOTermClusteringAnalyzer:
         return self
 
     # ---------- 2. Similarity calculation ----------
-    def calculate_similarity(self, metric='jaccard', parallel=True):
+    def calculate_similarity(self, metric='jaccard', parallel=True,
+                             semantic_weight=0.0, semantic_method='lin',
+                             adaptive_fusion=True, context_alpha=0.15,
+                             context_mode='min', obo_path=None):
+        """Similarity computation (routed through similarity_pipeline since
+        Stage B).
+
+        With semantic_weight=0 and no context bias, S_final is element-wise
+        identical to the v0.3.0 gene-overlap matrix (backward compatibility #1).
+        The matrix is stored in self.similarity_matrix, the distance in
+        self.distance_matrix, and the full pipeline output in
+        self.pipeline_result.
+        """
         n = len(self.df)
         if n == 0:
             raise ValueError("No valid GO terms")
         print(f"Computing {metric} similarity matrix (n={n})...")
         self.gene_sets = [row['Gene_Set'] for _, row in self.df.iterrows()]
 
-        def sim_pair(i, j):
-            si = self.gene_sets[i]
-            sj = self.gene_sets[j]
-            inter = len(si & sj)
-            if metric == 'jaccard':
-                union = len(si | sj)
-                return inter / union if union > 0 else 0.0
-            elif metric == 'ochiai':
-                denom = np.sqrt(len(si) * len(sj))
-                return inter / denom if denom > 0 else 0.0
-            else:
-                raise ValueError("metric must be 'jaccard' or 'ochiai'")
+        term_genes = {go: set(gs) for go, gs in zip(self.df['GO'], self.gene_sets)}
+        terms = self.df['GO'].tolist()
+        term_source = dict(zip(self.df['GO'], self.df['Source'].astype(str)))
+        term_prior = dict(zip(
+            self.df['GO'],
+            pd.to_numeric(self.df['Context_Prior'], errors='coerce').fillna(0.0).astype(float)))
 
-        self.similarity_matrix = np.eye(n)
-        if parallel and n > 100:
-            try:
-                from multiprocessing import Pool
-                pairs = list(itertools.combinations(range(n), 2))
-                with Pool() as pool:
-                    results = pool.starmap(sim_pair, pairs)
-                for (i, j), val in zip(pairs, results):
-                    self.similarity_matrix[i, j] = val
-                    self.similarity_matrix[j, i] = val
-                print("Parallel computation finished")
-            except Exception as e:
-                print(f"Parallel computation failed, falling back to serial: {e}")
-                self._calc_similarity_serial(sim_pair, n)
-        else:
-            self._calc_similarity_serial(sim_pair, n)
-
-        self.distance_matrix = 1 - self.similarity_matrix
-        self.parameters['similarity'] = {'metric': metric, 'n_terms': n}
+        self.pipeline_result = run_similarity_pipeline(
+            term_genes=term_genes, terms=terms,
+            term_source=term_source, term_prior=term_prior,
+            similarity=metric,
+            semantic_weight=semantic_weight,
+            semantic_method=semantic_method,
+            adaptive_fusion=adaptive_fusion,
+            context_alpha=context_alpha,
+            context_mode=context_mode,
+            obo_path=obo_path,
+            parallel=parallel,
+        )
+        self.similarity_matrix = self.pipeline_result['S_final']
+        self.distance_matrix = self.pipeline_result['D']
+        flags = self.pipeline_result['flags']
+        self.parameters['similarity'] = {
+            'metric': metric, 'n_terms': n,
+            'semantic_weight': semantic_weight, 'semantic_method': semantic_method,
+            'semantic_used': flags['semantic_used'],
+            'context_alpha': context_alpha, 'context_mode': context_mode,
+            'context_bias_used': flags['context_bias_used'],
+        }
         return self
-
-    def _calc_similarity_serial(self, sim_pair_func, n):
-        for i in range(n):
-            for j in range(i+1, n):
-                sim = sim_pair_func(i, j)
-                self.similarity_matrix[i, j] = sim
-                self.similarity_matrix[j, i] = sim
 
     def save_similarity_outputs(self, output_prefix='go_clustering'):
         """Save similarity matrix to xlsx and summary statistics to txt."""
@@ -219,9 +252,10 @@ class GOTermClusteringAnalyzer:
 
         txt_path = f"{output_prefix}_similarity_stats.txt"
         with open(txt_path, 'w', encoding='utf-8') as f:
-            f.write(f"平均相似度为{mean_sim:.4f}，中位数为{median_sim:.4f}，"
-                    f"第75百分位数为{p75_sim:.4f}。约{zero_pct:.1f}%的术语对相似度为0"
-                    f"（无共享基因），而最大相似度达{max_sim:.4f}。\n")
+            f.write(f"Mean similarity {mean_sim:.4f}, median {median_sim:.4f}, "
+                    f"75th percentile {p75_sim:.4f}. About {zero_pct:.1f}% of "
+                    f"term pairs have similarity 0 (no shared genes), while the "
+                    f"maximum similarity reaches {max_sim:.4f}.\n")
         print(f"Similarity statistics saved: {txt_path}")
 
     # ---------- 3. Dimensionality reduction ----------
@@ -328,21 +362,44 @@ class GOTermClusteringAnalyzer:
             else:
                 intra_sim = 1.0
             mean_p = self.results_df.loc[idx, 'Adjusted P-value'].mean()
+            # Number of context terms per cluster (context_forced + both,
+            # Stage B visualization #3)
+            n_context_terms = int(self.results_df.loc[idx, 'Source']
+                                  .isin(['context_forced', 'both']).sum())
             cluster_summary_list.append({
                 'Cluster': cl,
                 'Size': size,
                 'Avg_Intra_Similarity': intra_sim,
-                'Mean_Adjusted_P': mean_p
+                'Mean_Adjusted_P': mean_p,
+                'n_context_terms': n_context_terms,
             })
         self.cluster_summary = pd.DataFrame(cluster_summary_list)
         return self
 
     # ---------- 7. Visualization ----------
     def plot_cluster_scatter(self, save_path='cluster_scatter.png'):
+        """Scatter plot (Stage B visualization #1): statistical = circle /
+        context_forced = triangle / both = star, with counts in the legend;
+        without context terms the visual matches v0.3.0 (the legend merely
+        gains a statistical count)."""
         fig, ax = plt.subplots(figsize=(10, 8))
-        ax.scatter(self.coords_2d[:, 0], self.coords_2d[:, 1],
-                   c=self.cluster_labels, cmap='tab20', s=100,
-                   alpha=0.8, edgecolors='black')
+        src = self.results_df['Source'].astype(str)
+        is_forced = (src == 'context_forced').to_numpy()
+        is_both = (src == 'both').to_numpy()
+        is_stat = ~(is_forced | is_both)
+        ax.scatter(self.coords_2d[is_stat, 0], self.coords_2d[is_stat, 1],
+                   c=self.cluster_labels[is_stat], cmap='tab20', s=100,
+                   alpha=0.8, edgecolors='black', label=f'statistical (n={int(is_stat.sum())})')
+        if is_forced.any():
+            ax.scatter(self.coords_2d[is_forced, 0], self.coords_2d[is_forced, 1],
+                       c=self.cluster_labels[is_forced], cmap='tab20', s=130,
+                       alpha=0.9, edgecolors='black', marker='^',
+                       label=f'context_forced (n={int(is_forced.sum())})')
+        if is_both.any():
+            ax.scatter(self.coords_2d[is_both, 0], self.coords_2d[is_both, 1],
+                       c=self.cluster_labels[is_both], cmap='tab20', s=230,
+                       alpha=0.9, edgecolors='black', marker='*',
+                       label=f'both (n={int(is_both.sum())})')
         if self.cluster_centers is not None:
             ax.scatter(self.cluster_centers[:, 0], self.cluster_centers[:, 1],
                        marker='x', s=200, c='red', label='Centers')
@@ -351,7 +408,7 @@ class GOTermClusteringAnalyzer:
         ax.set_title('GO term clustering (Mean‑Shift)')
         ax.legend()
         plt.tight_layout()
-        plt.savefig(save_path, dpi=300)
+        plt.savefig(save_path, dpi=600)
         plt.close()
         print(f"Scatter plot saved: {save_path}")
 
@@ -370,7 +427,7 @@ class GOTermClusteringAnalyzer:
         plt.colorbar(im, label='Similarity')
         ax.set_title('Similarity matrix (sorted by cluster)')
         plt.tight_layout()
-        plt.savefig(save_path, dpi=300)
+        plt.savefig(save_path, dpi=600)
         plt.close()
         print(f"Heatmap saved: {save_path}")
 
@@ -402,7 +459,7 @@ class GOTermClusteringAnalyzer:
         ax.set_title('Bubble chart')
         ax.grid(axis='x', alpha=0.3)
         plt.tight_layout()
-        plt.savefig(save_path, dpi=300)
+        plt.savefig(save_path, dpi=600)
         plt.close()
         print(f"Bubble chart saved: {save_path}")
 
@@ -417,6 +474,14 @@ class GOTermClusteringAnalyzer:
             ellipse = self._cluster_ellipse(self.coords_2d[idx], color=col)
             if ellipse is not None:
                 ax.add_patch(ellipse)
+        # Stage B visualization #2: bold red border on context_forced/both
+        # nodes; not drawn when there are no context terms
+        if 'Source' in self.results_df.columns:
+            ctx_mask = self.results_df['Source'].isin(['context_forced', 'both']).to_numpy()
+            if ctx_mask.any():
+                ax.scatter(self.coords_2d[ctx_mask, 0], self.coords_2d[ctx_mask, 1],
+                           s=150, facecolors='none', edgecolors='red', linewidths=2.2,
+                           label='context terms')
         n = len(self.df)
         for i in range(n):
             for j in range(i+1, n):
@@ -424,7 +489,18 @@ class GOTermClusteringAnalyzer:
                     ax.plot([self.coords_2d[i,0], self.coords_2d[j,0]],
                             [self.coords_2d[i,1], self.coords_2d[j,1]],
                             'gray', alpha=0.3, linewidth=0.8)
-        for i, (x, y) in enumerate(self.coords_2d):
+        # GO labels: plain text without a background box; when two labels
+        # would overlap, only the one on the higher-priority node is shown
+        # (priority: gene count desc, then adjusted-p significance desc).
+        neg_lp = -np.log10(self.results_df['Adjusted P-value'].clip(lower=1e-300))
+        order = sorted(range(n), key=lambda i: (
+            -int(pd.to_numeric(self.results_df.iloc[i]['Count_all'], errors='coerce') or 0),
+            -float(neg_lp.iloc[i]) if pd.notna(neg_lp.iloc[i]) else 0.0))
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        placed = []
+        for i in order:
+            x, y = self.coords_2d[i]
             desc = self.results_df.iloc[i]['Description']
             if pd.isna(desc):
                 desc = ''
@@ -432,15 +508,20 @@ class GOTermClusteringAnalyzer:
                 desc = str(desc)
                 if len(desc) > 40:
                     desc = desc[:40] + '...'
-            ax.annotate(desc, (x, y),
-                        fontsize=7, ha='center', va='bottom',
-                        bbox=dict(boxstyle='round,pad=0.2', facecolor='white', alpha=0.6))
+            if not desc:
+                continue
+            t = ax.annotate(desc, (x, y), fontsize=7, ha='center', va='bottom')
+            bb = t.get_window_extent(renderer=renderer)
+            if any(bb.overlaps(b) for b in placed):
+                t.remove()
+            else:
+                placed.append(bb)
         ax.set_xlabel('Dimension 1')
         ax.set_ylabel('Dimension 2')
         ax.set_title(f'Network (sim > {similarity_threshold})')
         ax.legend(bbox_to_anchor=(1.01, 1), loc='upper left')
         plt.tight_layout()
-        plt.savefig(save_path, dpi=300)
+        plt.savefig(save_path, dpi=600)
         plt.close()
         print(f"Network plot saved: {save_path}")
 
@@ -460,8 +541,17 @@ class GOTermClusteringAnalyzer:
 
     def plot_interactive_network(self, similarity_threshold=0.3, save_path='network_interactive.html'):
         net = Network(height="800px", width="100%", bgcolor="#ffffff")
+        has_source = 'Source' in self.results_df.columns
         for idx, row in self.results_df.iterrows():
             title = f"GO:{row['GO']}<br>{row['Description']}<br>P={row['P-value']:.2e}<br>Cluster={row['Cluster']}"
+            node_kwargs = {}
+            if has_source and row['Source'] in ('context_forced', 'both'):
+                # Stage B visualization #2: hover shows Source and
+                # Context_Prior, nodes get a bold border
+                title += (f"<br>Source={row['Source']}"
+                          f"<br>Context_Prior={float(row['Context_Prior']):.2f}")
+                node_kwargs = {'borderWidth': 4, 'borderWidthSelected': 6,
+                               'shapeProperties': {'borderDontScale': False}}
             desc = row['Description']
             if pd.isna(desc):
                 label = ''
@@ -469,7 +559,8 @@ class GOTermClusteringAnalyzer:
                 desc = str(desc)
                 label = desc[:30] if len(desc) >= 30 else desc
             net.add_node(idx, label=label, title=title,
-                         color=self._get_cluster_color(row['Cluster']), size=20)
+                         color=self._get_cluster_color(row['Cluster']), size=20,
+                         **node_kwargs)
         for i in range(len(self.df)):
             for j in range(i + 1, len(self.df)):
                 if self.similarity_matrix[i, j] > similarity_threshold:
@@ -504,7 +595,7 @@ class GOTermClusteringAnalyzer:
             plt.imshow(wc, interpolation='bilinear')
             plt.axis('off')
             plt.title(f'Cluster {cl} Word Cloud')
-            plt.savefig(f"{output_dir}/cluster_{cl}_wordcloud.png", dpi=300)
+            plt.savefig(f"{output_dir}/cluster_{cl}_wordcloud.png", dpi=600)
             plt.close()
         print(f"Word clouds saved to {output_dir}")
 
@@ -551,16 +642,21 @@ class GOTermClusteringAnalyzer:
         ax.set_title('Cluster summary (bubble size = number of genes)')
         ax.grid(axis='x', alpha=0.3)
         plt.tight_layout()
-        plt.savefig(save_path, dpi=300)
+        plt.savefig(save_path, dpi=600)
         plt.close()
         print(f"Cluster bubble chart saved: {save_path}")
 
     # ---------- 8. Output results ----------
     def save_results(self, output_path='clustering_results.xlsx'):
+        # Defensive: columns like Merged_GOs exist only after
+        # merge_identical_sets (missing with --no-merge-identical; v0.3.0
+        # would KeyError here and write a corrupted xlsx), so backfill them
+        out_cols = ['GO', 'Description', 'P-value', 'Adjusted P-value', 'Cluster', 'Silhouette',
+                    'Is_Boundary', 'X_coord', 'Y_coord', 'Count_all', 'Source', 'Context_Prior',
+                    'Context_Tag', 'Merged_GOs', 'Gene_Set', 'All_index']
+        out_df = self.results_df.reindex(columns=out_cols, fill_value='')
         with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
-            self.results_df[['GO','Description','P-value','Adjusted P-value','Cluster','Silhouette','Is_Boundary',
-                             'X_coord','Y_coord','Count_all','Merged_GOs','Gene_Set','All_index']].to_excel(
-                writer, sheet_name='Clustering_Results', index=False)
+            out_df.to_excel(writer, sheet_name='Clustering_Results', index=False)
             self.cluster_summary.to_excel(writer, sheet_name='Cluster_Summary', index=False)
             param_df = pd.DataFrame([(k,str(v)) for k,v in self.parameters.items()], columns=['Parameter','Value'])
             param_df.to_excel(writer, sheet_name='Parameters', index=False)
@@ -602,7 +698,7 @@ class GOTermClusteringAnalyzer:
         ax.set_title('Top GO terms bubble chart')
         ax.grid(axis='x', alpha=0.3)
         plt.tight_layout()
-        plt.savefig(save_path, dpi=300)
+        plt.savefig(save_path, dpi=600)
         plt.close()
         print(f"Top {top_n} bubble chart saved: {save_path}")
 
@@ -623,32 +719,90 @@ class GOTermClusteringAnalyzer:
 
 
 def run_clustering(input_file, sheet_name='Sheet1', output_prefix='go_clustering',
-                   p_cutoff=0.05, min_genes=3, logp_median_ratio=True, keep_top_n=15,
+                   p_cutoff=0.05, min_genes=1, logp_median_ratio=True, keep_top_n=15,
                    merge_identical=True, similarity_metric='jaccard', parallel=True,
                    embed_method='umap', random_state=42, cluster_method='meanshift',
-                   k_neighbors=8, min_bandwidth=0.3, hdbscan_min_cluster_size=3,
-                   auto_fallback=True, similarity_threshold=0.3, no_plots=False,
+                   k_neighbors=8, min_bandwidth=None, hdbscan_min_cluster_size=3,
+                   auto_fallback=True, filter_fallback=True,
+                   similarity_threshold=0.3, no_plots=False,
                    wordcloud_dir='wordclouds', export_cytoscape=True,
-                   p_value_type='adjusted'):   # 新增参数
-    """Cluster GO enrichment results and generate multiple output files."""
+                   p_value_type='adjusted',
+                   semantic_weight=0.0, semantic_method='lin',
+                   adaptive_fusion=True, context_alpha=0.15, context_mode='min',
+                   obo_path=None):   # Stage B: min_bandwidth defaults to None (auto); 5 new similarity params
+    """Cluster GO enrichment results and generate multiple output files.
+
+    When min_bandwidth=None: with meanshift and the new features (semantic
+    fusion / context bias) actually active, use the suggest_cluster_params
+    value; otherwise keep the v0.3.0 default of 0.3 (backward compatibility
+    #1, D2 decision). Explicit user input is respected and logged as a user
+    override (verification #10).
+    """
     analyzer = GOTermClusteringAnalyzer(input_file, sheet_name=sheet_name)
     analyzer.load_data()
     analyzer.filter_terms_dynamic(p_cutoff=p_cutoff, min_genes=min_genes,
                                   logp_median_ratio=logp_median_ratio,
                                   keep_top_n=keep_top_n,
-                                  p_value_type=p_value_type)   # 传递
+                                  p_value_type=p_value_type,
+                                  auto_fallback=filter_fallback)   # pass-through
+    # (auto_fallback itself only governs the cluster-retry logic below;
+    #  filter_fallback governs the raw-p widening in dynamic filtering)
     if merge_identical:
         analyzer.merge_identical_sets()
-    analyzer.calculate_similarity(metric=similarity_metric, parallel=parallel)
+    analyzer.calculate_similarity(metric=similarity_metric, parallel=parallel,
+                                  semantic_weight=semantic_weight,
+                                  semantic_method=semantic_method,
+                                  adaptive_fusion=adaptive_fusion,
+                                  context_alpha=context_alpha,
+                                  context_mode=context_mode,
+                                  obo_path=obo_path)
     analyzer.save_similarity_outputs(output_prefix=output_prefix)
+
+    # Step 6: min_bandwidth auto decision (D2: suggested value only when the
+    # new features are active)
+    suggested = analyzer.pipeline_result['cluster_params']['min_bandwidth']
+    flags = analyzer.pipeline_result['flags']
+    new_features_on = flags['semantic_used'] or flags['context_bias_used']
+    if cluster_method == 'meanshift' and new_features_on:
+        if min_bandwidth is None:
+            min_bandwidth = suggested
+            LOGGER.info("min-bandwidth not specified, using suggested value: %.4f", suggested)
+        else:
+            LOGGER.warning("min-bandwidth user override (%s) (suggested: %.4f)",
+                           min_bandwidth, suggested)
+
     analyzer.embed_coords(method=embed_method, random_state=random_state)
     analyzer.perform_clustering(cluster_method=cluster_method,
                                 k_neighbors=k_neighbors,
-                                min_bandwidth=min_bandwidth,
+                                min_bandwidth=min_bandwidth if min_bandwidth is not None else 0.3,
                                 hdbscan_min_cluster_size=hdbscan_min_cluster_size,
                                 auto_fallback=auto_fallback)
     analyzer.compile_results()
     analyzer.evaluate_clustering()
+
+    # Verification #9 (D5 same-label dual-matrix comparison): when semantic
+    # fusion is active, if the silhouette of the gene-overlap distance under
+    # the same cluster labels exceeds the fused one by more than 0.05, the
+    # fusion may have degraded the cluster structure
+    if flags['semantic_used'] and analyzer.silhouette_avg not in (None, -1) \
+            and len(np.unique(analyzer.cluster_labels)) >= 2:
+        try:
+            D_gene = np.clip(1.0 - analyzer.pipeline_result['S_gene'], 0.0, 1.0)
+            np.fill_diagonal(D_gene, 0.0)
+            sil_gene = float(silhouette_score(D_gene, analyzer.cluster_labels,
+                                              metric='precomputed'))
+            drop = sil_gene - float(analyzer.silhouette_avg)
+            if drop > 0.05:
+                LOGGER.warning("Silhouette dropped %.4f -> %.4f (drop %.3f > 0.05); "
+                               "semantic fusion may have degraded the cluster "
+                               "structure, consider lowering --semantic-weight (lambda0)",
+                               sil_gene, analyzer.silhouette_avg, drop)
+            else:
+                LOGGER.info("Silhouette comparison: fused=%.4f, gene-only=%.4f (drop %.3f <= 0.05)",
+                            analyzer.silhouette_avg, sil_gene, drop)
+        except Exception as exc:
+            LOGGER.warning("Silhouette comparison failed (output unaffected): %s", exc)
+
     if not no_plots:
         analyzer.plot_cluster_scatter(f"{output_prefix}_scatter.png")
         analyzer.plot_similarity_heatmap(f"{output_prefix}_heatmap.png")
@@ -666,6 +820,7 @@ def run_clustering(input_file, sheet_name='Sheet1', output_prefix='go_clustering
         analyzer.export_cytoscape(similarity_threshold=similarity_threshold,
                                   node_file=f"{output_prefix}_cytoscape_nodes.txt",
                                   edge_file=f"{output_prefix}_cytoscape_edges.txt")
+    return analyzer
 
 
 

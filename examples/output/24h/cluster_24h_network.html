@@ -1,0 +1,127 @@
+<html>
+    <head>
+        <meta charset="utf-8">
+        
+            <script src="lib/bindings/utils.js"></script>
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/dist/vis-network.min.css" integrity="sha512-WgxfT5LWjfszlPHXRmBWHkV2eceiWTOBvrKCNbdgDYTHrT2AeLCGbF4sZlZw3UMN3WtL0tGUoIAKsu8mllg/XA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/vis-network.min.js" integrity="sha512-LnvoEWDFrqGHlHmDD2101OrLcbsfkrzoSpvtSQtxK3RMnRV0eOkhhBN2dXHKRrUU8p2DGRTk35n4O8nWSVe1mQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+            
+        
+<center>
+<h1></h1>
+</center>
+
+<!-- <link rel="stylesheet" href="../node_modules/vis/dist/vis.min.css" type="text/css" />
+<script type="text/javascript" src="../node_modules/vis/dist/vis.js"> </script>-->
+        <link
+          href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta3/dist/css/bootstrap.min.css"
+          rel="stylesheet"
+          integrity="sha384-eOJMYsd53ii+scO/bJGFsiCZc+5NDVN2yr8+0RDqr0Ql0h+rP48ckxlpbzKgwra6"
+          crossorigin="anonymous"
+        />
+        <script
+          src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta3/dist/js/bootstrap.bundle.min.js"
+          integrity="sha384-JEW9xMcG8R+pH31jmWH6WWP0WintQrMb4s7ZOdauHnUtxwoG2vI5DkLtS3qm9Ekf"
+          crossorigin="anonymous"
+        ></script>
+
+
+        <center>
+          <h1></h1>
+        </center>
+        <style type="text/css">
+
+             #mynetwork {
+                 width: 100%;
+                 height: 800px;
+                 background-color: #ffffff;
+                 border: 1px solid lightgray;
+                 position: relative;
+                 float: left;
+             }
+
+             
+
+             
+
+             
+        </style>
+    </head>
+
+
+    <body>
+        <div class="card" style="width: 100%">
+            
+            
+            <div id="mynetwork" class="card-body"></div>
+        </div>
+
+        
+        
+
+        <script type="text/javascript">
+
+              // initialize global variables.
+              var edges;
+              var nodes;
+              var allNodes;
+              var allEdges;
+              var nodeColors;
+              var originalNodes;
+              var network;
+              var container;
+              var options, data;
+              var filter = {
+                  item : '',
+                  property : '',
+                  value : []
+              };
+
+              
+
+              
+
+              // This method is responsible for drawing the graph, returns the drawn network
+              function drawGraph() {
+                  var container = document.getElementById('mynetwork');
+
+                  
+
+                  // parsing and collecting nodes and edges from the python
+                  nodes = new vis.DataSet([{"borderWidth": 4, "borderWidthSelected": 6, "color": "#ff7f0e", "id": 0, "label": "cellular response to phosphate", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0016036\u003cbr\u003ecellular response to phosphate starvation\u003cbr\u003eP=1.15e-06\u003cbr\u003eCluster=2\u003cbr\u003eSource=both\u003cbr\u003eContext_Prior=1.00"}, {"color": "#aec7e8", "id": 1, "label": "response to cycloheximide", "shape": "dot", "size": 20, "title": "GO:GO:0046898\u003cbr\u003eresponse to cycloheximide\u003cbr\u003eP=7.00e-06\u003cbr\u003eCluster=1"}, {"color": "#ff7f0e", "id": 2, "label": "obsolete cellular response to ", "shape": "dot", "size": 20, "title": "GO:GO:0031668\u003cbr\u003eobsolete cellular response to extracellular stimulus\u003cbr\u003eP=4.00e-05\u003cbr\u003eCluster=2"}, {"color": "#aec7e8", "id": 3, "label": "obsolete response to organic c", "shape": "dot", "size": 20, "title": "GO:GO:0014070\u003cbr\u003eobsolete response to organic cyclic compound\u003cbr\u003eP=5.89e-05\u003cbr\u003eCluster=1"}, {"color": "#ff7f0e", "id": 4, "label": "obsolete response to extracell", "shape": "dot", "size": 20, "title": "GO:GO:0009991\u003cbr\u003eobsolete response to extracellular stimulus\u003cbr\u003eP=6.72e-05\u003cbr\u003eCluster=2"}, {"color": "#aec7e8", "id": 5, "label": "response to chemical", "shape": "dot", "size": 20, "title": "GO:GO:0042221\u003cbr\u003eresponse to chemical\u003cbr\u003eP=7.83e-05\u003cbr\u003eCluster=1"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 6, "label": "phosphate ion homeostasis", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0055062\u003cbr\u003ephosphate ion homeostasis\u003cbr\u003eP=1.16e-04\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 7, "label": "positive regulation of cellula", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0080040\u003cbr\u003epositive regulation of cellular response to phosphate starvation\u003cbr\u003eP=1.52e-02\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 8, "label": "intracellular phosphate ion ho", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0030643\u003cbr\u003eintracellular phosphate ion homeostasis\u003cbr\u003eP=1.52e-02\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 9, "label": "organophosphate catabolic proc", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0046434\u003cbr\u003eorganophosphate catabolic process\u003cbr\u003eP=4.21e-02\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 10, "label": "phosphate-containing compound ", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0006796\u003cbr\u003ephosphate-containing compound metabolic process\u003cbr\u003eP=1.36e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#ff7f0e", "id": 11, "label": "phosphate ion transport", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0006817\u003cbr\u003ephosphate ion transport\u003cbr\u003eP=1.64e-01\u003cbr\u003eCluster=2\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 12, "label": "organophosphate metabolic proc", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0019637\u003cbr\u003eorganophosphate metabolic process\u003cbr\u003eP=5.62e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#aec7e8", "id": 13, "label": "response to cold", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0009409\u003cbr\u003eresponse to cold\u003cbr\u003eP=5.78e-01\u003cbr\u003eCluster=1\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=1.00"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 14, "label": "nucleoside phosphate metabolic", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0006753\u003cbr\u003enucleoside phosphate metabolic process\u003cbr\u003eP=7.69e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 15, "label": "organophosphate biosynthetic p", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0090407\u003cbr\u003eorganophosphate biosynthetic process\u003cbr\u003eP=8.51e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}]);
+                  edges = new vis.DataSet([{"from": 0, "title": "Sim: 0.33", "to": 1, "value": 0.33469827586206896}, {"from": 0, "title": "Sim: 0.81", "to": 2, "value": 0.8081632653061224}, {"from": 0, "title": "Sim: 0.68", "to": 4, "value": 0.675}, {"from": 0, "title": "Sim: 0.36", "to": 5, "value": 0.35976562500000003}, {"from": 0, "title": "Sim: 0.37", "to": 9, "value": 0.3670689655172414}, {"from": 0, "title": "Sim: 0.38", "to": 10, "value": 0.38056406981694335}, {"from": 0, "title": "Sim: 0.39", "to": 12, "value": 0.38775862068965516}, {"from": 0, "title": "Sim: 0.49", "to": 13, "value": 0.48793103448275865}, {"from": 0, "title": "Sim: 0.38", "to": 14, "value": 0.3808620689655173}, {"from": 0, "title": "Sim: 0.37", "to": 15, "value": 0.37396551724137933}, {"from": 1, "title": "Sim: 0.38", "to": 5, "value": 0.3816884661117717}, {"from": 2, "title": "Sim: 0.83", "to": 4, "value": 0.8312499999999999}, {"from": 5, "title": "Sim: 0.31", "to": 10, "value": 0.3125517241379311}, {"from": 5, "title": "Sim: 0.35", "to": 13, "value": 0.3537777777777778}, {"from": 6, "title": "Sim: 0.62", "to": 8, "value": 0.616111111111111}, {"from": 6, "title": "Sim: 0.35", "to": 9, "value": 0.3472413793103448}, {"from": 6, "title": "Sim: 0.37", "to": 12, "value": 0.36789655172413793}, {"from": 8, "title": "Sim: 0.54", "to": 9, "value": 0.5429310344827587}, {"from": 8, "title": "Sim: 0.43", "to": 12, "value": 0.43220306513409956}, {"from": 9, "title": "Sim: 0.46", "to": 10, "value": 0.46353907365843705}, {"from": 9, "title": "Sim: 0.81", "to": 12, "value": 0.8069157088122605}, {"from": 9, "title": "Sim: 0.47", "to": 14, "value": 0.47051724137931034}, {"from": 9, "title": "Sim: 0.68", "to": 15, "value": 0.6843103448275862}, {"from": 10, "title": "Sim: 0.51", "to": 12, "value": 0.5141001836359926}, {"from": 10, "title": "Sim: 0.45", "to": 14, "value": 0.44635890634564374}, {"from": 10, "title": "Sim: 0.44", "to": 15, "value": 0.43999285860028564}, {"from": 11, "title": "Sim: 0.31", "to": 12, "value": 0.31189655172413794}, {"from": 12, "title": "Sim: 0.30", "to": 13, "value": 0.305}, {"from": 12, "title": "Sim: 0.61", "to": 14, "value": 0.6115134099616858}, {"from": 12, "title": "Sim: 0.61", "to": 15, "value": 0.6069157088122605}, {"from": 14, "title": "Sim: 0.48", "to": 15, "value": 0.4843103448275862}]);
+
+                  nodeColors = {};
+                  allNodes = nodes.get({ returnType: "Object" });
+                  for (nodeId in allNodes) {
+                    nodeColors[nodeId] = allNodes[nodeId].color;
+                  }
+                  allEdges = edges.get({ returnType: "Object" });
+                  // adding nodes and edges to the graph
+                  data = {nodes: nodes, edges: edges};
+
+                  var options = {"physics": {"enabled": true, "stabilization": {"iterations": 100}}};
+
+                  
+
+
+                  
+
+                  network = new vis.Network(container, data, options);
+
+                  
+
+                  
+
+                  
+
+
+                  
+
+                  return network;
+
+              }
+              drawGraph();
+        </script>
+    </body>
+</html>

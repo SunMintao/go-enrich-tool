@@ -1,0 +1,21 @@
+Context tag: cold,phosphate
+Mapping file: E:\MyFiles\cc\go_enrich_tool\go-enrich-tool-0.4.0\src\go_enrich\data\context_mappings\cold.tsv; E:\MyFiles\cc\go_enrich_tool\go-enrich-tool-0.4.0\src\go_enrich\data\context_mappings\phosphate.tsv (1313 terms loaded)
+Prior cutoff: 0.7
+Max forced terms: 20
+Statistical terms: 1
+Context forced terms: 10
+Both: 0
+Truncated terms (if any):
+  (none)
+Forced term details:
+  GO:0016036  prior=1.00  Count_all=4  p=0.0001345  adj.p=0.1376  seed_root=GO:0016036  evidence=hierarchy
+  GO:0006793  prior=0.70  Count_all=6  p=0.7472  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006796  prior=0.70  Count_all=6  p=0.7284  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0055062  prior=0.70  Count_all=3  p=5.241e-05  adj.p=0.07347  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0019637  prior=0.70  Count_all=2  p=0.6585  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006650  prior=0.70  Count_all=1  p=0.433  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006817  prior=0.70  Count_all=1  p=0.1276  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0030643  prior=0.70  Count_all=1  p=0.01163  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0046434  prior=0.70  Count_all=1  p=0.2211  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0090407  prior=0.70  Count_all=1  p=0.7669  adj.p=1  seed_root=GO:0016036  evidence=keyword_match
+Both term details:

@@ -3,9 +3,9 @@
 """
 GUI entry point for go-enrich-tool, built with Gooey.
 
-Wraps the four subcommands (enrich / cluster / convert / download-go) into a
-graphical interface. The underlying analysis reuses the same functions as the
-command-line interface, so all outputs are identical.
+Wraps the five subcommands (enrich / cluster / compare / convert / download-go)
+into a graphical interface. The underlying analysis reuses the same functions
+as the command-line interface, so all outputs are identical.
 """
 
 import sys
@@ -16,121 +16,189 @@ from gooey import Gooey, GooeyParser
 try:
     from .enrichment import run_enrichment
     from .core import run_clustering
+    from .compare import run_compare
     from .convert import convert_any_go_annotation
     from .ncbi_go import run_download_go, list_species
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from enrichment import run_enrichment
     from core import run_clustering
+    from compare import run_compare
     from convert import convert_any_go_annotation
     from ncbi_go import run_download_go, list_species
 
 
 def _build_enrich(subs):
-    p = subs.add_parser("enrich", help="GO 富集分析")
-    g = p.add_argument_group("输入文件")
+    p = subs.add_parser("enrich", help="GO enrichment analysis")
+    g = p.add_argument_group("Input files")
     g.add_argument("--go-anno", required=True, widget="FileChooser",
-                   help="GO 注释文件（Excel，含 ID 和 Annotation 两列）")
+                   help="GO annotation file (Excel, with ID and Annotation columns)")
     g.add_argument("--gene-list", required=True, widget="FileChooser",
-                   help="目标基因列表（Excel，第一列为基因标识）")
-    g = p.add_argument_group("输出与选项")
+                   help="Target gene list (Excel, first column holds gene IDs)")
+    g = p.add_argument_group("Output and options")
     g.add_argument("--output", widget="FileSaver", default="go_enrichment_result.xlsx",
-                   help="结果输出 Excel 文件")
+                   help="Result output Excel file")
     g.add_argument("--ontology", choices=["BP", "CC", "MF", "ALL"], default="BP",
-                   help="GO 本体类型")
+                   help="GO ontology namespace")
     g.add_argument("--use-obo", action="store_true", default=True,
-                   help="使用 GO 本体文件获取分类信息")
+                   help="Use the GO ontology file for category information")
     g.add_argument("--obo-path", default="go-basic.obo",
-                   help="本地 obo 文件路径（默认使用内置文件）")
+                   help="Local obo file path (bundled file used by default)")
+    g = p.add_argument_group("Context awareness (optional)")
+    g.add_argument("--context", default="",
+                   help="Context tags, comma-separated (e.g. phosphate or cold,phosphate); "
+                        "leave empty to disable")
+    g.add_argument("--context-prior-cutoff", type=float, default=0.7, widget="DecimalField",
+                   help="Prior cutoff for force-inclusion (default 0.7)")
+    g.add_argument("--max-forced-terms", type=int, default=20, widget="IntegerField",
+                   help="Maximum number of force-included terms (default 20)")
+    g.add_argument("--p-cutoff", type=float, default=0.05, widget="DecimalField",
+                   help="Statistical significance cutoff (adjusted p, default 0.05)")
 
 
 def _build_cluster(subs):
-    p = subs.add_parser("cluster", help="GO 富集结果聚类")
-    g = p.add_argument_group("输入与输出")
+    p = subs.add_parser("cluster", help="Cluster GO enrichment results")
+    g = p.add_argument_group("Input and output")
     g.add_argument("--input", required=True, widget="FileChooser",
-                   help="GO 富集结果 Excel 文件")
-    g.add_argument("--sheet", default="Sheet1", help="Excel 工作表名")
+                   help="GO enrichment result Excel file")
+    g.add_argument("--sheet", default="Sheet1", help="Excel sheet name")
     g.add_argument("--output-prefix", default="go_clustering",
-                   help="输出文件前缀（会生成多个文件）")
+                   help="Output file prefix (multiple files are generated)")
 
-    g = p.add_argument_group("过滤参数")
+    g = p.add_argument_group("Filtering")
     g.add_argument("--p-cutoff", type=float, default=0.05, widget="DecimalField",
-                   help="显著性阈值（校正后 p 值）")
-    g.add_argument("--min-genes", type=int, default=3, widget="IntegerField",
-                   help="最小基因数")
+                   help="Significance cutoff (adjusted p)")
+    g.add_argument("--min-genes", type=int, default=1, widget="IntegerField",
+                   help="Minimum number of genes")
     g.add_argument("--keep-top-n", type=int, default=15, widget="IntegerField",
-                   help="自动回退时保留的 Top 术语数")
+                   help="Number of top terms kept in the automatic fallback")
     g.add_argument("--p-value-type", choices=["adjusted", "raw"], default="adjusted",
-                   help="使用哪种 p 值过滤：adjusted（校正后）或 raw（原始）")
+                   help="Which p-value to filter on: adjusted or raw")
     g.add_argument("--logp-median-ratio", action="store_true", default=True,
-                   help="是否用负对数 p 值中位数进行过滤")
+                   help="Filter using the median ratio of -log10 p-values")
     g.add_argument("--no-merge-identical", action="store_true",
-                   help="不合并基因集相同的术语")
+                   help="Do not merge terms with identical gene sets")
 
-    g = p.add_argument_group("相似度与降维")
+    g = p.add_argument_group("Similarity and embedding")
     g.add_argument("--similarity", choices=["jaccard", "ochiai"], default="jaccard",
-                   help="相似度度量")
+                   help="Similarity measure")
     g.add_argument("--parallel", action="store_true", default=True,
-                   help="启用并行计算")
+                   help="Enable parallel computation")
     g.add_argument("--embed-method", choices=["umap", "mds", "tsne"], default="umap",
-                   help="降维方法")
+                   help="Dimensionality reduction method")
     g.add_argument("--random-state", type=int, default=42, widget="IntegerField",
-                   help="随机种子")
+                   help="Random seed")
 
-    g = p.add_argument_group("聚类参数")
+    g = p.add_argument_group("Clustering")
     g.add_argument("--cluster-method", choices=["meanshift", "hdbscan"], default="meanshift",
-                   help="聚类算法")
+                   help="Clustering algorithm")
     g.add_argument("--k-neighbors", type=int, default=8, widget="IntegerField",
-                   help="Mean-Shift 带宽估计的邻居数")
+                   help="Number of neighbors for Mean-Shift bandwidth estimation")
     g.add_argument("--min-bandwidth", type=float, default=0.3, widget="DecimalField",
-                   help="Mean-Shift 最小带宽")
+                   help="Minimum Mean-Shift bandwidth")
     g.add_argument("--hdbscan-min-cluster-size", type=int, default=3, widget="IntegerField",
-                   help="HDBSCAN 最小簇大小")
+                   help="HDBSCAN minimum cluster size")
     g.add_argument("--auto-fallback", action="store_true", default=True,
-                   help="聚类失败时自动调整参数")
+                   help="Automatically adjust parameters when clustering fails")
 
-    g = p.add_argument_group("可视化与导出")
+    g = p.add_argument_group("Visualization and export")
     g.add_argument("--similarity-threshold", type=float, default=0.3, widget="DecimalField",
-                   help="网络边相似度阈值")
-    g.add_argument("--no-plots", action="store_true", help="不生成图（只输出表格）")
+                   help="Edge similarity threshold for the network")
+    g.add_argument("--no-plots", action="store_true", help="Skip plots (tables only)")
     g.add_argument("--wordcloud-dir", default="wordclouds", widget="DirChooser",
-                   help="词云输出目录")
+                   help="Word cloud output directory")
     g.add_argument("--cytoscape", action="store_true", default=True,
-                   help="导出 Cytoscape 兼容文件")
+                   help="Export Cytoscape-compatible files")
+
+
+def _build_compare(subs):
+    p = subs.add_parser("compare", help="Multi-group GO network comparison (Share/specific coloring)")
+    g = p.add_argument_group("Background annotation")
+    g.add_argument("--go-anno", required=True, widget="FileChooser",
+                   help="GO annotation file (Excel, ID and Annotation columns, shared by all groups)")
+    g.add_argument("--ontology", choices=["BP", "CC", "MF", "ALL"], default="BP",
+                   help="GO ontology namespace")
+    g.add_argument("--use-obo", action="store_true", default=True,
+                   help="Use the GO ontology file for category information")
+    g.add_argument("--obo-path", default="go-basic.obo",
+                   help="Local obo file path (bundled file used by default)")
+    g = p.add_argument_group("Group 1")
+    g.add_argument("--group1-name", default="G1", help="Group name (legend and table columns)")
+    g.add_argument("--group1-file", widget="FileChooser", default="",
+                   help="Differential gene list of this group (Excel, first column gene IDs)")
+    g.add_argument("--contexts-1", default="",
+                   help="Context tags of this group, comma-separated (e.g. phosphate or "
+                        "cold,phosphate); leave empty to disable")
+    g = p.add_argument_group("Group 2 (optional)")
+    g.add_argument("--group2-name", default="G2", help="Group name")
+    g.add_argument("--group2-file", widget="FileChooser", default="",
+                   help="Differential gene list of this group")
+    g.add_argument("--contexts-2", default="",
+                   help="Context tags of this group, comma-separated; leave empty to disable")
+    g = p.add_argument_group("Group 3 (optional)")
+    g.add_argument("--group3-name", default="G3", help="Group name")
+    g.add_argument("--group3-file", widget="FileChooser", default="",
+                   help="Differential gene list of this group")
+    g.add_argument("--contexts-3", default="",
+                   help="Context tags of this group, comma-separated; leave empty to disable")
+    g = p.add_argument_group("Output and parameters")
+    g.add_argument("--output-prefix", default="multi_compare",
+                   help="Output file prefix (generates the _matrix/_network/_scatter/"
+                        "_summary quartet)")
+    g.add_argument("--p-cutoff", type=float, default=0.05, widget="DecimalField",
+                   help="Per-group significance admission cutoff (default 0.05)")
+    g.add_argument("--similarity", choices=["jaccard", "ochiai"], default="jaccard",
+                   help="Gene-overlap similarity measure")
+    g.add_argument("--semantic-weight", type=float, default=0.0, widget="DecimalField",
+                   help="go3 semantic fusion weight (>0 enables; requires pip install go3)")
+    g.add_argument("--context-alpha", type=float, default=0.15, widget="DecimalField",
+                   help="Context bias strength (default 0.15; set 0 to disable)")
+    g.add_argument("--context-mode", choices=["min", "sum", "product"], default="min",
+                   help="Context bias combination mode")
+    g.add_argument("--similarity-threshold", type=float, default=0.3, widget="DecimalField",
+                   help="Edge similarity threshold for the network")
+    g.add_argument("--embed-method", choices=["umap", "mds", "tsne"], default="umap",
+                   help="Dimensionality reduction method")
 
 
 def _build_convert(subs):
-    p = subs.add_parser("convert", help="GO 注释格式转换")
-    g = p.add_argument_group("输入与输出")
+    p = subs.add_parser("convert", help="GO annotation format conversion")
+    g = p.add_argument_group("Input and output")
     g.add_argument("--input", required=True, widget="FileChooser",
-                   help="输入文件（任意 Excel 格式的 GO 注释）")
+                   help="Input file (any Excel-format GO annotation)")
     g.add_argument("--output", required=True, widget="FileSaver",
-                   help="输出标准格式文件（.xlsx）")
+                   help="Output standard-format file (.xlsx)")
     g.add_argument("--obo", default="go-basic.obo",
-                   help="GO 本体文件路径（默认使用内置文件）")
+                   help="GO ontology file path (bundled file used by default)")
 
 
 def _build_download(subs):
-    p = subs.add_parser("download-go", help="从 NCBI 下载 GO 注释")
-    g = p.add_argument_group("物种与输出")
+    p = subs.add_parser("download-go", help="Download GO annotation from NCBI RefSeq (all kingdoms)")
+    g = p.add_argument_group("Species and output")
     g.add_argument("--species", default="",
-                   help="物种拉丁名（下划线分隔），例如 Solanum_lycopersicum")
+                   help="Species latin name (underscore-separated), e.g. Solanum_lycopersicum or Mus_musculus")
     g.add_argument("--output", widget="FileSaver", default="go_annotation.xlsx",
-                   help="输出标准 GO 注释 Excel 文件")
+                   help="Output standard GO annotation Excel file")
     g.add_argument("--assembly", default="",
-                   help="指定组装目录名（可选，例如 GCF_036512215.1-RS_2024_09）")
-    g = p.add_argument_group("选项")
+                   help="Assembly directory name (optional, e.g. GCF_036512215.1-RS_2024_09)")
+    g = p.add_argument_group("Options")
     g.add_argument("--obo", default="go-basic.obo",
-                   help="GO 本体文件路径（默认使用内置文件）")
+                   help="GO ontology file path (bundled file used by default)")
+    g.add_argument("--kingdom", default="(auto search all kingdoms)",
+                   nargs="?",
+                   choices=["(auto search all kingdoms)", "archaea", "bacteria", "fungi",
+                            "invertebrate", "plant", "protozoa", "vertebrate_mammalian",
+                            "vertebrate_other"],
+                   help="NCBI RefSeq kingdom to search (default: search all kingdoms)")
     g.add_argument("--keep-gaf", action="store_true",
-                   help="转换后保留下载的 GAF 文件")
+                   help="Keep the downloaded GAF file after conversion")
     g.add_argument("--list-species", action="store_true",
-                   help="列出 NCBI RefSeq 上所有可用植物物种（不下载）")
+                   help="List species available on NCBI RefSeq, all kingdoms by default (no download)")
 
 
 @Gooey(
     program_name="go-enrich-tool",
-    program_description="GO 富集分析与聚类工具（图形界面）",
+    program_description="GO enrichment analysis and clustering tool (graphical interface)",
     navigation="TABBED",
     tabbed_groups=True,
     clear_before_run=True,
@@ -140,9 +208,10 @@ def _build_download(subs):
 )
 def main():
     parser = GooeyParser(description="GO enrichment analysis and clustering tool")
-    subs = parser.add_subparsers(dest="command", help="选择功能")
+    subs = parser.add_subparsers(dest="command", help="Choose a function")
     _build_enrich(subs)
     _build_cluster(subs)
+    _build_compare(subs)
     _build_convert(subs)
     _build_download(subs)
     args = parser.parse_args()
@@ -155,6 +224,10 @@ def main():
             ontology=args.ontology,
             use_obo=args.use_obo,
             obo_path=args.obo_path,
+            context=args.context or None,
+            context_prior_cutoff=args.context_prior_cutoff,
+            max_forced_terms=args.max_forced_terms,
+            p_cutoff=args.p_cutoff,
         )
     elif args.command == "cluster":
         run_clustering(
@@ -181,15 +254,60 @@ def main():
             export_cytoscape=args.cytoscape,
             p_value_type=args.p_value_type,
         )
+    elif args.command == "compare":
+        # Three group slots: a group counts only when name and file are both
+        # filled (1-3 groups supported)
+        gene_list_args = []
+        context_args = []
+        for slot in (1, 2, 3):
+            name = str(getattr(args, "group%d_name" % slot)).strip()
+            path = str(getattr(args, "group%d_file" % slot)).strip()
+            contexts = str(getattr(args, "contexts%d" % slot)).strip()
+            if name and path:
+                gene_list_args.append("%s=%s" % (name, path))
+                if contexts:
+                    context_args.append("%s=%s" % (name, contexts))
+            elif name or path:
+                print("Group slot %d needs both a name and a gene list file; "
+                      "this group is skipped." % slot)
+        if not gene_list_args:
+            print("Fill in at least one complete group (name + gene list file).")
+            return
+        rc = run_compare(
+            go_anno=args.go_anno,
+            gene_list_args=gene_list_args,
+            ontology=args.ontology,
+            use_obo=args.use_obo,
+            obo_path=args.obo_path,
+            p_cutoff=args.p_cutoff,
+            context_args=context_args,
+            similarity=args.similarity,
+            semantic_weight=args.semantic_weight,
+            context_alpha=args.context_alpha,
+            context_mode=args.context_mode,
+            similarity_threshold=args.similarity_threshold,
+            embed_method=args.embed_method,
+            output_prefix=args.output_prefix,
+        )
+        if rc != 0:
+            print("compare failed (rc=%d); check the log above." % rc)
     elif args.command == "convert":
         convert_any_go_annotation(args.input, args.output, obo_path=args.obo)
     elif args.command == "download-go":
+        kingdom = args.kingdom or None
+        if kingdom == "(auto search all kingdoms)":
+            kingdom = None
         if args.list_species:
-            for s in list_species():
-                print(s)
+            if kingdom:
+                for s in list_species(kingdom=kingdom):
+                    print(s)
+            else:
+                for kd, s in list_species():
+                    print(f"{kd}\t{s}")
         else:
             if not args.species:
-                print("请填写物种拉丁名（例如 Solanum_lycopersicum），或勾选 --list-species 查看可用物种。")
+                print("Fill in the species latin name (e.g. Solanum_lycopersicum or Mus_musculus), "
+                      "or check --list-species to see available species.")
                 return
             run_download_go(
                 species=args.species,
@@ -197,6 +315,7 @@ def main():
                 obo_path=args.obo,
                 assembly=args.assembly or None,
                 keep_gaf=args.keep_gaf,
+                kingdom=kingdom,
             )
 
 

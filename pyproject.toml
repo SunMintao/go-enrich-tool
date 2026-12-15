@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "go-enrich-tool"
-version = "0.3.0"
-description = "GO annotation download (NCBI), enrichment analysis, and clustering of enrichment results based on gene set overlap"
+version = "0.4.0"
+description = "GO enrichment toolkit: three-layer similarity fusion (gene overlap, go3 semantic similarity after quantile alignment, and context priors from 39 built-in mapping tables) builds GO networks, with context-aware force-inclusion and multi-group unified network comparison"
 authors = [
     {name = "Sun Mintao", email = "sunmintao@caas.cn"},
 ]
@@ -39,6 +39,9 @@ Homepage = "https://github.com/SunMintao/go-enrich-tool"
 Repository = "https://github.com/SunMintao/go-enrich-tool.git"
 Issues = "https://github.com/SunMintao/go-enrich-tool/issues"
 
+[project.optional-dependencies]
+semantic = ["go3"]
+
 [project.scripts]
 go-enrich = "go_enrich.cli:main"
 
@@ -46,4 +49,4 @@ go-enrich = "go_enrich.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-go_enrich = ["data/*"]
+go_enrich = ["data/*", "data/context_mappings/*"]

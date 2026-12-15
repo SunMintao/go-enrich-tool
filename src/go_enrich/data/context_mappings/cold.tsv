@@ -1,0 +1,12 @@
+GO:0009409	1.00	hierarchy	GO:0009409	cold
+GO:0009631	0.90	hierarchy	GO:0009409	cold
+GO:0010048	0.90	hierarchy	GO:0009409	cold
+GO:0050826	0.90	hierarchy	GO:0009409	cold
+GO:0070417	0.90	hierarchy	GO:0009409	cold
+GO:0071497	0.80	hierarchy	GO:0009409	cold
+GO:0062035	0.70	keyword_match	GO:0009409	cold
+GO:0106106	0.70	keyword_match	GO:0009409	cold
+GO:0120161	0.70	keyword_match	GO:0009409	cold
+GO:0120162	0.70	keyword_match	GO:0009409	cold
+GO:0120163	0.70	keyword_match	GO:0009409	cold
+GO:0120169	0.70	obo_synonym	GO:0009409	cold

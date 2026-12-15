@@ -1,0 +1,127 @@
+<html>
+    <head>
+        <meta charset="utf-8">
+        
+            <script src="lib/bindings/utils.js"></script>
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/dist/vis-network.min.css" integrity="sha512-WgxfT5LWjfszlPHXRmBWHkV2eceiWTOBvrKCNbdgDYTHrT2AeLCGbF4sZlZw3UMN3WtL0tGUoIAKsu8mllg/XA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/vis-network.min.js" integrity="sha512-LnvoEWDFrqGHlHmDD2101OrLcbsfkrzoSpvtSQtxK3RMnRV0eOkhhBN2dXHKRrUU8p2DGRTk35n4O8nWSVe1mQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+            
+        
+<center>
+<h1></h1>
+</center>
+
+<!-- <link rel="stylesheet" href="../node_modules/vis/dist/vis.min.css" type="text/css" />
+<script type="text/javascript" src="../node_modules/vis/dist/vis.js"> </script>-->
+        <link
+          href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta3/dist/css/bootstrap.min.css"
+          rel="stylesheet"
+          integrity="sha384-eOJMYsd53ii+scO/bJGFsiCZc+5NDVN2yr8+0RDqr0Ql0h+rP48ckxlpbzKgwra6"
+          crossorigin="anonymous"
+        />
+        <script
+          src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta3/dist/js/bootstrap.bundle.min.js"
+          integrity="sha384-JEW9xMcG8R+pH31jmWH6WWP0WintQrMb4s7ZOdauHnUtxwoG2vI5DkLtS3qm9Ekf"
+          crossorigin="anonymous"
+        ></script>
+
+
+        <center>
+          <h1></h1>
+        </center>
+        <style type="text/css">
+
+             #mynetwork {
+                 width: 100%;
+                 height: 800px;
+                 background-color: #ffffff;
+                 border: 1px solid lightgray;
+                 position: relative;
+                 float: left;
+             }
+
+             
+
+             
+
+             
+        </style>
+    </head>
+
+
+    <body>
+        <div class="card" style="width: 100%">
+            
+            
+            <div id="mynetwork" class="card-body"></div>
+        </div>
+
+        
+        
+
+        <script type="text/javascript">
+
+              // initialize global variables.
+              var edges;
+              var nodes;
+              var allNodes;
+              var allEdges;
+              var nodeColors;
+              var originalNodes;
+              var network;
+              var container;
+              var options, data;
+              var filter = {
+                  item : '',
+                  property : '',
+                  value : []
+              };
+
+              
+
+              
+
+              // This method is responsible for drawing the graph, returns the drawn network
+              function drawGraph() {
+                  var container = document.getElementById('mynetwork');
+
+                  
+
+                  // parsing and collecting nodes and edges from the python
+                  nodes = new vis.DataSet([{"color": "#1f77b4", "id": 0, "label": "response to cycloheximide", "shape": "dot", "size": 20, "title": "GO:GO:0046898\u003cbr\u003eresponse to cycloheximide\u003cbr\u003eP=3.12e-06\u003cbr\u003eCluster=0"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 1, "label": "phosphate ion homeostasis", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0055062\u003cbr\u003ephosphate ion homeostasis\u003cbr\u003eP=5.24e-05\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 2, "label": "cellular response to phosphate", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0016036\u003cbr\u003ecellular response to phosphate starvation\u003cbr\u003eP=1.35e-04\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=1.00"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 3, "label": "intracellular phosphate ion ho", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0030643\u003cbr\u003eintracellular phosphate ion homeostasis\u003cbr\u003eP=1.16e-02\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 4, "label": "phosphate ion transport", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0006817\u003cbr\u003ephosphate ion transport\u003cbr\u003eP=1.28e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 5, "label": "organophosphate metabolic proc", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0019637\u003cbr\u003eorganophosphate metabolic process\u003cbr\u003eP=6.58e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 6, "label": "phosphate-containing compound ", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0006796\u003cbr\u003ephosphate-containing compound metabolic process\u003cbr\u003eP=7.28e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}, {"borderWidth": 4, "borderWidthSelected": 6, "color": "#1f77b4", "id": 7, "label": "organophosphate biosynthetic p", "shape": "dot", "shapeProperties": {"borderDontScale": false}, "size": 20, "title": "GO:GO:0090407\u003cbr\u003eorganophosphate biosynthetic process\u003cbr\u003eP=7.67e-01\u003cbr\u003eCluster=0\u003cbr\u003eSource=context_forced\u003cbr\u003eContext_Prior=0.70"}]);
+                  edges = new vis.DataSet([{"from": 0, "title": "Sim: 0.38", "to": 2, "value": 0.380952380952381}, {"from": 0, "title": "Sim: 0.46", "to": 6, "value": 0.4571428571428572}, {"from": 1, "title": "Sim: 0.62", "to": 3, "value": 0.616111111111111}, {"from": 1, "title": "Sim: 0.44", "to": 5, "value": 0.4371428571428571}, {"from": 2, "title": "Sim: 0.32", "to": 4, "value": 0.32285714285714284}, {"from": 2, "title": "Sim: 0.41", "to": 5, "value": 0.40976190476190477}, {"from": 2, "title": "Sim: 0.41", "to": 6, "value": 0.41364197530864194}, {"from": 2, "title": "Sim: 0.39", "to": 7, "value": 0.3907142857142857}, {"from": 3, "title": "Sim: 0.60", "to": 5, "value": 0.6002380952380952}, {"from": 4, "title": "Sim: 0.35", "to": 5, "value": 0.3526190476190476}, {"from": 4, "title": "Sim: 0.33", "to": 7, "value": 0.3335714285714286}, {"from": 5, "title": "Sim: 0.59", "to": 6, "value": 0.5907142857142857}, {"from": 5, "title": "Sim: 0.70", "to": 7, "value": 0.6954761904761905}, {"from": 6, "title": "Sim: 0.50", "to": 7, "value": 0.5018253968253968}]);
+
+                  nodeColors = {};
+                  allNodes = nodes.get({ returnType: "Object" });
+                  for (nodeId in allNodes) {
+                    nodeColors[nodeId] = allNodes[nodeId].color;
+                  }
+                  allEdges = edges.get({ returnType: "Object" });
+                  // adding nodes and edges to the graph
+                  data = {nodes: nodes, edges: edges};
+
+                  var options = {"physics": {"enabled": true, "stabilization": {"iterations": 100}}};
+
+                  
+
+
+                  
+
+                  network = new vis.Network(container, data, options);
+
+                  
+
+                  
+
+                  
+
+
+                  
+
+                  return network;
+
+              }
+              drawGraph();
+        </script>
+    </body>
+</html>

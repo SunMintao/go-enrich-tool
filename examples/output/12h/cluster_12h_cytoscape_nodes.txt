@@ -1,0 +1,9 @@
+GO	Description	Cluster	Count_all	Adjusted P-value	neg_log10p
+GO:0046898	response to cycloheximide	0	3	0.01751431270153228	1.7566069006408112
+GO:0055062	phosphate ion homeostasis	0	3	0.07346582326744934	1.1339146502803226
+GO:0016036	cellular response to phosphate starvation	0	4	0.1376323457683404	0.8612794880636502
+GO:0030643	intracellular phosphate ion homeostasis	0	1	1.0	-0.0
+GO:0006817	phosphate ion transport	0	1	1.0	-0.0
+GO:0019637	organophosphate metabolic process	0	2	1.0	-0.0
+GO:0006796	phosphate-containing compound metabolic process	0	6	1.0	-0.0
+GO:0090407	organophosphate biosynthetic process	0	1	1.0	-0.0

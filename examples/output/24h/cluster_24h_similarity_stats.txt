@@ -1,0 +1,1 @@
+Mean similarity 0.2103, median 0.1740, 75th percentile 0.3067. About 20.8% of term pairs have similarity 0 (no shared genes), while the maximum similarity reaches 0.8312.

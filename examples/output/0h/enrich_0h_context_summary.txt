@@ -1,0 +1,40 @@
+Context tag: phosphate
+Mapping file: E:\MyFiles\cc\go_enrich_tool\go-enrich-tool-0.4.0\src\go_enrich\data\context_mappings\phosphate.tsv (1301 terms loaded)
+Prior cutoff: 0.7
+Max forced terms: 20
+Statistical terms: 58
+Context forced terms: 20
+Both: 1
+Truncated terms (if any):
+  GO:0033875  prior=0.70  Count_all=1  score=0.4852
+  GO:0034032  prior=0.70  Count_all=1  score=0.4852
+  GO:0034035  prior=0.70  Count_all=1  score=0.4852
+  GO:0044209  prior=0.70  Count_all=1  score=0.4852
+  GO:0045338  prior=0.70  Count_all=1  score=0.4852
+  GO:0046390  prior=0.70  Count_all=1  score=0.4852
+  GO:0051156  prior=0.70  Count_all=1  score=0.4852
+  GO:0090407  prior=0.70  Count_all=1  score=0.4852
+  GO:1901293  prior=0.70  Count_all=1  score=0.4852
+Forced term details:
+  GO:0006793  prior=0.70  Count_all=14  p=0.8735  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006796  prior=0.70  Count_all=14  p=0.8537  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0019637  prior=0.70  Count_all=4  p=0.8082  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006753  prior=0.70  Count_all=3  p=0.5207  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006817  prior=0.70  Count_all=3  p=0.00461  adj.p=0.2611  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0019693  prior=0.70  Count_all=2  p=0.5854  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0016036  prior=1.00  Count_all=1  p=0.4783  adj.p=1  seed_root=GO:0016036  evidence=hierarchy
+  GO:0006098  prior=0.70  Count_all=1  p=0.1683  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006739  prior=0.70  Count_all=1  p=0.2598  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0006740  prior=0.70  Count_all=1  p=0.1922  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009052  prior=0.70  Count_all=1  p=0.05652  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009123  prior=0.70  Count_all=1  p=0.3539  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009124  prior=0.70  Count_all=1  p=0.3412  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009126  prior=0.70  Count_all=1  p=0.2077  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009127  prior=0.70  Count_all=1  p=0.2077  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009156  prior=0.70  Count_all=1  p=0.3283  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009167  prior=0.70  Count_all=1  p=0.2077  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0009168  prior=0.70  Count_all=1  p=0.2077  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0015969  prior=0.70  Count_all=1  p=0.05652  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+  GO:0033865  prior=0.70  Count_all=1  p=0.4834  adj.p=1  seed_root=GO:0016036  evidence=obo_synonym
+Both term details:
+  GO:0035435  prior=0.70  Count_all=3  p=0.0002354  adj.p=0.02603  seed_root=GO:0016036  evidence=obo_synonym

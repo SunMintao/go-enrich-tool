@@ -1,14 +1,14 @@
 # GO Enrichment and Clustering Tool
 
-**GO Enrichment and Clustering Tool** is an integrated command-line tool for Gene Ontology (GO) enrichment analysis and clustering of enrichment results. It performs hypergeometric tests for enrichment and uses gene-overlap-based similarity (Jaccard / Ochiai) to reduce dimensionality (UMAP / MDS / t-SNE) and apply unsupervised clustering (Mean-Shift / HDBSCAN) to the enriched GO terms. Multiple visualization charts and network files are generated to help researchers explore functional modules from a global perspective.
+**GO Enrichment and Clustering Tool** is an integrated command-line tool for Gene Ontology (GO) enrichment analysis and GO network construction. It performs hypergeometric tests for enrichment and builds the GO network by **three-layer similarity fusion**: gene-overlap coefficients (Jaccard / Ochiai) capture associations based on annotation data, go3 semantic similarity (after quantile alignment) captures associations based on ontology structure, and 39 built-in context mapping tables act as experimental-design priors that bias the similarity of context force-included term pairs — the three layers fuse into the final network, which is then embedded in 2D (UMAP / MDS / t-SNE) and clustered (Mean-Shift / HDBSCAN) to partition enriched GO terms into functional modules. Context-aware force-inclusion brings statistically weak but biologically expected terms into the analysis with a full audit trail, and the `compare` subcommand builds one unified network over 1–3 groups with Share/specific classification. Multiple visualization charts and network files are generated to help researchers explore functional modules from a global perspective.
 
 ## Key Features
 
 - **NCBI GO annotation download**
   
-  - Downloads the GO annotation (GAF) file for a species by its Latin name from the NCBI RefSeq plant FTP site (`https://ftp.ncbi.nlm.nih.gov/genomes/refseq/plant/`).
+  - Downloads the GO annotation (GAF) file for a species by its Latin name from the NCBI RefSeq FTP site (all annotated kingdoms: plant, vertebrate_mammalian, invertebrate, fungi, bacteria, and others).
   - Automatically locates the latest `annotation_releases` assembly and its `*_gene_ontology.gaf.gz` file, then converts it to the standard two-column format (`ID`, `Annotation`).
-  - Lists all available plant species with `--list-species`; the converted file uses gene symbols (falling back to NCBI gene IDs when a symbol is missing).
+  - Lists available species per kingdom with `--list-species` (add `--kingdom` to narrow); the converted file uses NCBI gene IDs.
 
 - **GO annotation file format conversion**
   
@@ -16,6 +16,40 @@
   - Uses the built-in GO basic ontology file (`go-basic.obo`) to retrieve standard term names for GO IDs, outputting a two-column format (`ID`, `Annotation`) compatible with this tool.
   - Supports arbitrary column layouts and various delimiters (comma, pipe, semicolon, etc.) — no manual reformatting required.
   - **The GO ontology file is bundled with the package**, so you don't need to download or specify it manually.
+
+- **Context-aware enrichment** *(new in 0.4.0)*
+  
+  - Force-includes biologically relevant GO terms that fail the statistical cutoff, based on 39 bundled context mapping tables (cold, salt, drought, phosphate, JA, ethylene, ... built from `go-basic.obo`).
+  - Each result row gains `Source` (`statistical` / `context_forced` / `both`), `Context_Prior` and `Context_Tag` columns; a `_context_summary.txt` audit file and a `Context_Audit` sheet record every forced term with its prior, seed root and evidence type.
+  - `--context` accepts comma-separated tags (e.g. `--context cold,phosphate`) — multiple mapping tables are merged (prior = max).
+
+- **Semantic fusion clustering** *(new in 0.4.0)*
+  
+  - Fuses go3 semantic similarity (LIN / Resnik / WANG, computed on the bundled OBO) into the gene-overlap similarity with adaptive weights (`--semantic-weight`, `--semantic-method`).
+  - Adds a context bias to similarity of context_forced/both term pairs (`--context-alpha`, `--context-mode`).
+  - Context_forced/both terms are exempt from the statistical filter when clustering.
+
+- **Multi-group GO network comparison** *(new in 0.4.0)*
+  
+  - `go-enrich compare` builds one unified GO network across multiple differential-gene lists: each group is enriched independently (per-group BH), significant terms are pooled, and every term is classified as **Share** (significant in >=2 groups, drawn as a pie chart whose sectors are the participating groups) or **Specific** to one group (colored per group).
+  - The output table lists each group's gene list separately — the same GO term typically maps to different genes in different groups — plus per-group `Source` / `Context_*` audit columns and `Merged_GOs` (terms with identical gene sets are merged into one representative).
+  - Clusters are outlined with dashed ellipses; terms with identical gene sets never overlap.
+
+- **Context mapping table builder** *(new in 0.4.0)*
+  
+  - `scripts/build_context_mappings.py` regenerates the 39 bundled mapping tables from `go-basic.obo` (three-layer logic: hierarchy BFS / OBO synonyms / keyword matching, `--validate` mode included).
+
+## What's New in 0.4.0
+
+- **Context-aware enrichment** (`enrich --context`): force-include biologically relevant terms with full audit trail; supports multiple context tags per run; mapping tables bundled with the package and rebuildable via `scripts/build_context_mappings.py --validate`.
+
+- **Semantic fusion clustering** (`cluster --semantic-weight`): go3-based semantic similarity fusion with adaptive weights and context bias; context_forced/both terms bypass the statistical filter.
+
+- **Multi-group comparison** (`compare`): unified GO network across groups with Share/Specific classification, per-group pie-chart nodes, cluster ellipses and per-group gene lists.
+
+- **Fixed**: `cluster --no-merge-identical` previously wrote a corrupted `*_results.xlsx` (missing `Merged_GOs` column).
+
+- **Internals**: unified similarity pipeline (`go_enrich/similarity_pipeline.py`) shared by `cluster` and `compare`; 18 pytest cases in `tests/`.
 
 - **GO enrichment analysis**
   
@@ -86,7 +120,7 @@ Core dependencies are installed automatically (see `pyproject.toml` for details)
   Must contain at least two columns: `ID` (gene identifier) and `Annotation` (GO annotations in the format `GO:xxxxxx,description`; multiple entries separated by semicolons).
   If your annotation file uses a different format, use the `convert` subcommand to standardise it (see below).
   
-  If you don't have an annotation file yet, download one directly from NCBI RefSeq and convert it automatically (the result uses gene symbols):
+  If you don't have an annotation file yet, download one directly from NCBI RefSeq and convert it automatically (the result uses NCBI gene IDs):
   
   ```bash
   go-enrich download-go Solanum_lycopersicum --output go_annotation.xlsx
@@ -145,35 +179,110 @@ After execution, multiple files are generated in the `results/` directory (see t
 
 ### `cluster` subcommand
 
-| Argument                     | Description                                                                                                                                    |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--input`                    | Path to the enrichment result Excel file (must contain columns: `GO`, `Description`, `P-value`, `Adjusted P-value`, `Count_all`, `All_index`). |
-| `--sheet`                    | Excel sheet name of the input file (default: `Sheet1`).                                                                                        |
-| `--output-prefix`            | Prefix for output files (default: `go_clustering`).                                                                                            |
-| **Filtering**                |                                                                                                                                                |
-| `--p-cutoff`                 | Adjusted *p*-value cutoff (default: 0.05).                                                                                                     |
-| `--min-genes`                | Minimum gene count (default: 3).                                                                                                               |
-| `--logp-median-ratio`        | Whether to filter by median of negative log-*p* (enabled by default).                                                                          |
-| `--keep-top-n`               | Number of top terms to keep when falling back automatically (default: 15).                                                                     |
-| `--p-value-type`             | Which *p*-value to use for filtering: `adjusted` (Benjamini-Hochberg) or `raw` (default: `adjusted`).                                          |
-| `--no-merge-identical`       | Do not merge terms with identical gene sets (merging is enabled by default).                                                                   |
-| **Similarity**               |                                                                                                                                                |
-| `--similarity`               | Similarity metric: `jaccard` or `ochiai` (default: `jaccard`).                                                                                 |
-| `--parallel`                 | Enable parallel computation (enabled by default).                                                                                              |
-| **Dimensionality reduction** |                                                                                                                                                |
-| `--embed-method`             | Method: `umap`, `mds`, or `tsne` (default: `umap`).                                                                                            |
-| `--random-state`             | Random seed (default: 42).                                                                                                                     |
-| **Clustering**               |                                                                                                                                                |
-| `--cluster-method`           | Algorithm: `meanshift` or `hdbscan` (default: `meanshift`).                                                                                    |
-| `--k-neighbors`              | Number of neighbours for Mean-Shift bandwidth estimation (default: 8).                                                                         |
-| `--min-bandwidth`            | Minimum bandwidth for Mean-Shift (default: 0.3).                                                                                               |
-| `--hdbscan-min-cluster-size` | Minimum cluster size for HDBSCAN (default: 3).                                                                                                 |
-| `--auto-fallback`            | Automatically adjust parameters when clustering fails (enabled by default).                                                                    |
-| **Visualisation & export**   |                                                                                                                                                |
-| `--similarity-threshold`     | Threshold for drawing edges in the network (default: 0.3).                                                                                     |
-| `--no-plots`                 | Do not generate plots (only output the Excel tables and text summaries).                                                                       |
-| `--wordcloud-dir`            | Directory for word clouds (default: `wordclouds`).                                                                                             |
-| `--cytoscape`                | Export Cytoscape-compatible files (enabled by default).                                                                                        |
+| Argument                                     | Description                                                                                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--input`                                    | Path to the enrichment result Excel file (must contain columns: `GO`, `Description`, `P-value`, `Adjusted P-value`, `Count_all`, `All_index`). |
+| `--sheet`                                    | Excel sheet name of the input file (default: `Sheet1`).                                                                                        |
+| `--output-prefix`                            | Prefix for output files (default: `go_clustering`).                                                                                            |
+| **Filtering**                                |                                                                                                                                                |
+| `--p-cutoff`                                 | Adjusted *p*-value cutoff (default: 0.05).                                                                                                     |
+| `--min-genes`                                | Minimum gene count (default: 3).                                                                                                               |
+| `--logp-median-ratio`                        | Whether to filter by median of negative log-*p* (enabled by default).                                                                          |
+| `--keep-top-n`                               | Number of top terms to keep when falling back automatically (default: 15).                                                                     |
+| `--p-value-type`                             | Which *p*-value to use for filtering: `adjusted` (Benjamini-Hochberg) or `raw` (default: `adjusted`).                                          |
+| `--no-merge-identical`                       | Do not merge terms with identical gene sets (merging is enabled by default).                                                                   |
+| **Similarity**                               |                                                                                                                                                |
+| `--similarity`                               | Similarity metric: `jaccard` or `ochiai` (default: `jaccard`).                                                                                 |
+| `--parallel`                                 | Enable parallel computation (enabled by default).                                                                                              |
+| **Dimensionality reduction**                 |                                                                                                                                                |
+| `--embed-method`                             | Method: `umap`, `mds`, or `tsne` (default: `umap`).                                                                                            |
+| `--random-state`                             | Random seed (default: 42).                                                                                                                     |
+| **Clustering**                               |                                                                                                                                                |
+| `--cluster-method`                           | Algorithm: `meanshift` or `hdbscan` (default: `meanshift`).                                                                                    |
+| `--k-neighbors`                              | Number of neighbours for Mean-Shift bandwidth estimation (default: 8).                                                                         |
+| `--min-bandwidth`                            | Minimum bandwidth for Mean-Shift (default: 0.3).                                                                                               |
+| `--hdbscan-min-cluster-size`                 | Minimum cluster size for HDBSCAN (default: 3).                                                                                                 |
+| `--auto-fallback`                            | Automatically adjust parameters when clustering fails (enabled by default).                                                                    |
+| **Visualisation & export**                   |                                                                                                                                                |
+| `--similarity-threshold`                     | Threshold for drawing edges in the network (default: 0.3).                                                                                     |
+| `--no-plots`                                 | Do not generate plots (only output the Excel tables and text summaries).                                                                       |
+| `--wordcloud-dir`                            | Directory for word clouds (default: `wordclouds`).                                                                                             |
+| `--cytoscape`                                | Export Cytoscape-compatible files (enabled by default).                                                                                        |
+| **Semantic fusion & context bias (Stage B)** |                                                                                                                                                |
+| `--semantic-weight`                          | Semantic signal base weight (λ₀); > 0 enables go3 semantic fusion (default: 0.0). Requires the optional dependency: `pip install go3`.         |
+| `--semantic-method`                          | go3 semantic similarity method: `lin` / `resnik` / `wang` (default: `lin`).                                                                    |
+| `--no-adaptive-fusion`                       | Disable adaptive λ_ij = λ₀·(1 − S_gene); use a fixed λ₀ instead.                                                                               |
+| `--context-alpha`                            | Context bias strength added to similarity of context_forced/both term pairs (default: 0.15).                                                   |
+| `--context-mode`                             | Context bias combination mode: `min` / `sum` / `product` (default: `min`).                                                                     |
+| `--min-bandwidth`                            | Minimum Mean-Shift bandwidth. Default: auto — uses the suggested value when semantic fusion or context bias is active, otherwise 0.3.          |
+
+### Multi-group comparison (`compare`)
+
+Compare GO networks of multiple differential-gene lists in one unified network: each group is enriched independently (per-group BH correction), significant terms are pooled, and every term is classified as **Share** (significant in >=2 groups, gray nodes) or **Specific** to one group (colored per group). The output table lists each group's gene list separately — the same GO term typically maps to different genes in different groups.
+
+```bash
+go-enrich compare --go-anno standard_go_annotation.xlsx \
+    --gene-lists cold=id_cold.xlsx --gene-lists salt=id_salt.xlsx \
+    --output-prefix multi_cmp
+```
+
+| Argument                                                   | Default             | Description                                                                                     |
+| ---------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------- |
+| `--gene-lists`                                             | required            | Per-group list, repeatable: `group=path/to/id.xlsx`; group name drives colors and table columns |
+| `--p-cutoff`                                               | 0.05                | Per-group significance cutoff for term admission (D1: significant terms only)                   |
+| `--similarity` / `--semantic-weight` / `--semantic-method` | jaccard / 0.0 / lin | Same similarity pipeline as `cluster` (semantic fusion optional)                                |
+| `--similarity-threshold`                                   | 0.3                 | Edge threshold for the network                                                                  |
+| `--embed-method`                                           | umap                | umap / mds / tsne                                                                               |
+| `--output-prefix`                                          | multi_compare       | Prefix for `_network.html`, `_scatter.png`, `_matrix.xlsx`, `_summary.txt`                      |
+
+Outputs: interactive network (Share in gray, specifics per group color; hover lists each group's genes), static scatter with legend counts, `_matrix.xlsx` (`Term_Groups` sheet: GO / Description / Category / Cluster / Total_Count / per-group `Count` + `Genes` columns; `Groups_Overview` sheet) and `_summary.txt`.
+
+### Context-aware enrichment
+
+When your gene list comes from a defined biological context (cold, salt, phosphate starvation, JA treatment, ...), low-count but biologically meaningful terms often fail the statistical cutoff. The `--context` option force-includes such terms as auditable candidates, based on curated GO mapping tables bundled with the package (39 context tags built from `go-basic.obo`).
+
+```bash
+# Phosphate-response differential genes: force in phosphate-related GO terms
+go-enrich enrich --go-anno standard_go_annotation.xlsx --gene-list id.xlsx \
+    --output enrich_phosphate.xlsx --ontology BP --context phosphate
+
+# Combine with clustering (semantic fusion + context bias)
+go-enrich cluster --input enrich_phosphate.xlsx --output-prefix phosphate_cluster \
+    --semantic-weight 0.4 --semantic-method lin --context-alpha 0.15
+```
+
+Each result row gains three columns (appended after the existing columns):
+
+| Column          | Meaning                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Source`        | `statistical` (passed Adjusted P ≤ p-cutoff), `context_forced` (forced in by prior), `both`, or blank                                                            |
+| `Context_Prior` | Prior score from the mapping table (0.0 if not hit); mapping priors: seed = 1.00, direct children = 0.90, deeper descendants = 0.80, keyword/synonym hits = 0.70 |
+| `Context_Tag`   | The context tag actually hit (e.g. `phosphate`); blank if not hit                                                                                                |
+
+A `<output>_context_summary.txt` audit file and an extra `Context_Audit` Excel sheet are produced whenever `--context` is set; both record every forced term with its `seed_root` and `evidence` for full traceability.
+
+`enrich` context parameters:
+
+| Argument                 | Default | Description                                                                        |
+| ------------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `--context`              | None    | Context tag; resolves to the mapping table `context_mappings/{tag}.tsv`            |
+| `--context-dir`          | auto    | Mapping-table directory: explicit > CWD `context_mappings/` > bundled package data |
+| `--context-prior-cutoff` | 0.7     | Minimum prior for a term to be force-included                                      |
+| `--max-forced-terms`     | 20      | Cap on force-included terms (candidates beyond the cap are logged as truncated)    |
+| `--p-cutoff`             | 0.05    | Statistical significance cutoff on Adjusted P-value                                |
+
+Hard constraints for force-inclusion: the term must share at least one gene with your list (`Count_all >= 1`), and context_forced/both terms are exempt from the statistical filter when clustering.
+
+### Semantic fusion clustering
+
+Gene-overlap similarity alone can miss pairs of terms that share function but not genes (e.g. `GO:0009409` response to cold vs `GO:0009631` cold acclimation). With `--semantic-weight > 0`, the pipeline fuses a go3 semantic similarity matrix (LIN/Resnik/WANG, computed on the bundled OBO with a uniform-prior information content) into the gene-overlap matrix:
+
+1. Quantile-align the semantic matrix to a uniform distribution (rank-preserving, ties kept).
+2. Adaptive fusion: `S_fused = (1 − Λ)·S_gene + Λ·S_sem` with `Λ_ij = λ₀·(1 − S_gene_ij)` (diagonal λ = 0).
+3. Context bias: `S_final = clip(S_fused + α·W)` where `W_ij = min(w_i, w_j)` (or sum/product) and `w_i` is the prior of context_forced/both terms only.
+4. Similarity → distance `D = 1 − S_final`, then UMAP/MDS/t-SNE and Mean-Shift/HDBSCAN as usual.
+
+With no semantic fusion and no context bias the fused matrix is identical to the plain gene-overlap matrix of v0.3.0 (verified element-wise), so old inputs and outputs are unchanged. If semantic fusion degrades the silhouette coefficient by more than 0.05 under the same cluster assignment, a warning suggests lowering `--semantic-weight`.
 
 ### `convert` subcommand
 
@@ -185,16 +294,16 @@ After execution, multiple files are generated in the `results/` directory (see t
 
 ### `download-go` subcommand
 
-Downloads the GO annotation (GAF) file for a species from the NCBI RefSeq plant FTP site and converts it to the standard two-column format (`ID`, `Annotation`). The resulting `ID` column uses gene symbols (falling back to NCBI gene IDs when a symbol is missing).
+Downloads the GO annotation (GAF) file for a species from the NCBI RefSeq FTP site (all kingdoms; GAF coverage varies by species and kingdom) and converts it to the standard two-column format (`ID`, `Annotation`). The resulting `ID` column uses NCBI gene IDs.
 
 | Argument         | Required | Description                                                                            |
 | ---------------- | -------- | -------------------------------------------------------------------------------------- |
-| `species`        | Yes      | Species Latin name with underscores, e.g. `Solanum_lycopersicum`.                      |
+| `species`        | Yes      | Species Latin name with underscores, e.g. `Solanum_lycopersicum` (plant) or `Bos_taurus` (vertebrate_mammalian).                      |
 | `--output`       | No       | Output standard GO annotation Excel file (default: `go_annotation.xlsx`).              |
 | `--obo`          | No       | Path to the GO basic ontology file (default uses the bundled file).                    |
 | `--assembly`     | No       | Specific assembly directory name, e.g. `GCF_036512215.1-RS_2024_09` (default: latest). |
 | `--keep-gaf`     | No       | Keep the downloaded GAF file after conversion.                                         |
-| `--list-species` | No       | List all available plant species on NCBI RefSeq instead of downloading.                |
+| `--list-species` | No       | List species available on NCBI RefSeq (all kingdoms by default; combine with --kingdom, e.g. --kingdom vertebrate_mammalian) instead of downloading.                |
 
 ## Output Files
 

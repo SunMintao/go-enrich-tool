@@ -1,0 +1,5 @@
+GO:0009640	1.00	hierarchy	GO:0009640	photomorphogenesis
+GO:0009704	0.90	hierarchy	GO:0009640	photomorphogenesis
+GO:0010099	0.70	keyword_match	GO:0009640	photomorphogenesis
+GO:0010100	0.70	obo_synonym	GO:0009640	photomorphogenesis
+GO:2000306	0.70	keyword_match	GO:0009640	photomorphogenesis

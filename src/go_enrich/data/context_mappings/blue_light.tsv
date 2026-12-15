@@ -1,0 +1,9 @@
+GO:0009637	1.00	hierarchy	GO:0009637	blue_light
+GO:0009785	1.00	hierarchy	GO:0009785	blue_light
+GO:0009638	0.90	hierarchy	GO:0009637	blue_light
+GO:0009906	0.90	hierarchy	GO:0009637	blue_light
+GO:0010244	0.90	hierarchy	GO:0009637	blue_light
+GO:0055121	0.90	hierarchy	GO:0009637	blue_light
+GO:0071483	0.90	hierarchy	GO:0009637	blue_light
+GO:0009588	0.70	keyword_match	GO:0009637	blue_light
+GO:0009882	0.70	keyword_match	GO:0009637	blue_light

@@ -1,0 +1,17 @@
+GO:0009414	1.00	hierarchy	GO:0009414	drought
+GO:0009269	0.90	hierarchy	GO:0009414	drought
+GO:0009819	0.90	hierarchy	GO:0009414	drought
+GO:0042630	0.90	hierarchy	GO:0009414	drought
+GO:0042631	0.90	hierarchy	GO:0009414	drought
+GO:0071465	0.80	hierarchy	GO:0009414	drought
+GO:0072514	0.80	hierarchy	GO:0009414	drought
+GO:0072515	0.80	hierarchy	GO:0009414	drought
+GO:0003941	0.70	obo_synonym	GO:0009414	drought
+GO:0008721	0.70	obo_synonym	GO:0009414	drought
+GO:0018249	0.70	obo_synonym	GO:0009414	drought
+GO:0048700	0.70	obo_synonym	GO:0009414	drought
+GO:0080148	0.70	keyword_match	GO:0009414	drought
+GO:0097439	0.70	keyword_match	GO:0009414	drought
+GO:1902584	0.70	obo_synonym	GO:0009414	drought
+GO:1990068	0.70	keyword_match	GO:0009414	drought
+GO:2000070	0.70	obo_synonym	GO:0009414	drought
